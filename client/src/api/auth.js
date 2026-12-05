@@ -1,19 +1,19 @@
-// TEMPORARY fake login. Later we replace this with a real call to the Express server.
-const DEMO_USERS = [
-  { _id: '1', name: 'Demo Student', email: 'student@clubhive.com', password: 'student123', role: 'student' },
-  { _id: '2', name: 'Demo Coordinator', email: 'coordinator@clubhive.com', password: 'coord123', role: 'coordinator' },
-  { _id: '3', name: 'Demo Faculty', email: 'faculty@clubhive.com', password: 'faculty123', role: 'faculty' },
-]
+import { api } from './client'
 
-export async function loginUser(email, password) {
-  // Pretend the server takes half a second to answer
-  await new Promise((resolve) => setTimeout(resolve, 500))
-
-  const user = DEMO_USERS.find((u) => u.email === email && u.password === password)
-  if (!user) {
-    throw new Error('Invalid email or password')
-  }
-
-  // Never send the password back
-  return { _id: user._id, name: user.name, email: user.email, role: user.role }
+// The API calls the faculty admin role "admin"; the website keeps the /faculty path.
+export const ROLE_HOME = {
+  student: '/student',
+  coordinator: '/coordinator',
+  admin: '/faculty',
 }
+
+export const roleHome = (role) => ROLE_HOME[role] ?? '/login'
+
+export const loginUser = (email, password) =>
+  api('/auth/login', { method: 'POST', body: { email, password } })
+
+export const fetchCurrentUser = () => api('/auth/me')
+
+export const logoutUser = () => api('/auth/logout', { method: 'POST' })
+
+export const fetchConfig = () => api('/config')
