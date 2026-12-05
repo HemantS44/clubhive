@@ -1,0 +1,60 @@
+:root {
+  color-scheme: dark;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* surfaces */
+  --paper: #17181c;
+  --card: #1f2026;
+  --card-2: #26272f;
+  --line: #30313a;
+
+  /* text */
+  --ink: #f1f0f5;
+  --muted: #a3a2ad;
+
+  /* brand purple (old variable names kept so existing CSS follows) */
+  --green: #b9a2ff;
+  --green-dark: #cdbcff;
+  --coral: #b9a2ff;
+  --on-primary: #17181c;
+  --accent-soft: rgba(185, 162, 255, 0.16);
+  --dot: rgba(185, 162, 255, 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  color: var(--on-primary);
+  background: var(--green);
+}
