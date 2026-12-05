@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { loginUser } from '../api/auth'
+import { Link, Navigate } from 'react-router-dom'
+import { roleHome } from '../api/auth'
+import { describeError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 
 function BrandMark() {
   return (
@@ -19,7 +21,10 @@ function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const navigate = useNavigate()
+  const { user, loading: sessionLoading, login } = useAuth()
+
+  // Already signed in (or just signed in): go to this role's dashboard.
+  if (!sessionLoading && user) return <Navigate to={roleHome(user.role)} replace />
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -27,11 +32,9 @@ function Login() {
     setLoading(true)
 
     try {
-      const user = await loginUser(email, password)
-      navigate(`/${user.role}`)
+      await login(email, password)
     } catch (err) {
-      setError(err.message)
-    } finally {
+      setError(describeError(err))
       setLoading(false)
     }
   }
