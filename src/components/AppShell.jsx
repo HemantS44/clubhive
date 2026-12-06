@@ -33,7 +33,6 @@ export default function AppShell({
             <small>YOUR CAMPUS</small>
             <strong>{config.name}</strong>
           </div>
-          <Icon name="chevron" size={16} />
         </div>
 
         <nav className="app-nav" aria-label="Dashboard navigation">
@@ -83,11 +82,8 @@ export default function AppShell({
               <p>ClubHive <b>/</b> {config.name} <b>/</b> {title}</p>
             </div>
             <div className="topbar-right">
-              <span className="pill pill-term">Fall semester <b>2026</b><Icon name="chevron" size={15} /></span>
+              <span className="pill pill-term">Fall semester <b>2026</b></span>
               {scope}
-              <button className="icon-btn has-dot" type="button" aria-label="Notifications">
-                <Icon name="bell" size={18} /><i />
-              </button>
             </div>
           </header>
 

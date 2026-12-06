@@ -11,7 +11,6 @@ function EyeIcon({ off }) {
   )
 }
 
-// A password input with a show/hide button, an inline error, and an optional live rules checklist.
 export default function PasswordField({
   label,
   value,
