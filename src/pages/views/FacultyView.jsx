@@ -1,29 +1,49 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as campus from '../../api/campus'
 import { describeError } from '../../api/client'
-import { Badge, Btn, Card, ConfirmDialog, DataTable, EmptyState, EventCell, Icon, Modal, ProgressBar, StatTile, ViewBar, gate } from '../../components/ui'
+import MonthCalendar, { currentMonth } from '../../components/MonthCalendar'
+import { Badge, Btn, Card, ConfirmDialog, DataTable, EmptyState, EventCell, Icon, Modal, ProgressBar, StatTile, UserCell, ViewBar, gate } from '../../components/ui'
+import PasswordField from '../../components/PasswordField'
 import { EVENT_STATUS, initials, monthKey, overlaps, shortDate, timeRange, toneFor } from '../../lib/format'
+import { validateConfirm, validateEmail, validateName, validatePassword } from '../../lib/validate'
 import { useApi } from '../../lib/useApi'
 
+// Same rules as the student sign-up form.
+const coordinatorValidators = { name: validateName, email: validateEmail, password: validatePassword }
+
 function CoordinatorForm({ onClose, onSaved }) {
+  const [values, setValues] = useState({ name: '', email: '', password: '' })
+  const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
+  function check(field, next = values) {
+    setErrors((current) => ({ ...current, [field]: coordinatorValidators[field](next[field]) }))
+  }
+
+  function change(field) {
+    return (event) => {
+      const next = { ...values, [field]: event.target.value }
+      setValues(next)
+      if (errors[field]) check(field, next) // refresh a shown error while typing
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const password = String(form.get('password'))
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
-      return
-    }
+    const found = Object.fromEntries(
+      Object.keys(coordinatorValidators).map((field) => [field, coordinatorValidators[field](values[field])]),
+    )
+    setErrors(found)
+    if (Object.values(found).some(Boolean)) return
+
     setSaving(true)
     setError('')
     try {
       await campus.createCoordinator({
-        name: String(form.get('name')).trim(),
-        email: String(form.get('email')).trim(),
-        password,
+        name: values.name.trim(),
+        email: values.email.trim(),
+        password: values.password,
       })
       onSaved()
     } catch (err) {
@@ -34,14 +54,44 @@ function CoordinatorForm({ onClose, onSaved }) {
 
   return (
     <Modal kicker="CLUB LEADERSHIP" title="Add a coordinator" onClose={onClose}>
-      <form className="form" onSubmit={handleSubmit}>
+      <form className="form" onSubmit={handleSubmit} noValidate>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <label>Full name<input name="name" required maxLength={160} placeholder="e.g. Priya Sharma" /></label>
-        <label>Email<input name="email" type="email" required placeholder="coordinator@campus.edu" /></label>
         <label>
-          Temporary password
-          <input name="password" type="text" required minLength={8} placeholder="At least 8 characters" />
+          Full name
+          <input
+            value={values.name}
+            onChange={change('name')}
+            onBlur={() => check('name')}
+            className={errors.name ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(errors.name)}
+            maxLength={160}
+            placeholder="e.g. Priya Sharma"
+          />
+          {errors.name && <span className="field-error" role="alert">{errors.name}</span>}
         </label>
+        <label>
+          Email
+          <input
+            type="email"
+            value={values.email}
+            onChange={change('email')}
+            onBlur={() => check('email')}
+            className={errors.email ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(errors.email)}
+            placeholder="coordinator@campus.edu"
+          />
+          {errors.email && <span className="field-error" role="alert">{errors.email}</span>}
+        </label>
+        <PasswordField
+          label="Temporary password"
+          autoComplete="new-password"
+          placeholder="Create a strong password"
+          value={values.password}
+          onChange={change('password')}
+          onBlur={() => check('password')}
+          error={errors.password}
+          showRules
+        />
         <div className="modal-actions">
           <Btn variant="text" onClick={onClose}>Cancel</Btn>
           <Btn variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Create coordinator'}</Btn>
@@ -276,8 +326,52 @@ function Approvals({ pending, tz, notify, reloadEvents }) {
   )
 }
 
-function Venues({ tz, venues, bookings, notify, reload }) {
+function VenueForm({ venue, onClose, onSaved }) {
+  const editing = Boolean(venue)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    const name = String(new FormData(e.currentTarget).get('name')).trim()
+    if (!name) {
+      setError('Venue name is required.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      if (editing) await campus.updateVenue(venue.id, { name })
+      else await campus.createVenue({ name })
+      onSaved()
+    } catch (err) {
+      setError(describeError(err))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal kicker="CAMPUS SPACES" title={editing ? 'Rename venue' : 'Add a venue'} onClose={onClose}>
+      <form className="form" onSubmit={handleSubmit}>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <label>
+          Venue name
+          <input name="name" required maxLength={160} placeholder="e.g. Innovation Lab" defaultValue={venue?.name ?? ''} />
+        </label>
+        <div className="modal-actions">
+          <Btn variant="text" onClick={onClose}>Cancel</Btn>
+          <Btn variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save name' : 'Add venue'}</Btn>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Venues({ tz, venues, bookings, notify, reload, reloadVenues }) {
   const [cancelling, setCancelling] = useState(null)
+  const [removingVenue, setRemovingVenue] = useState(null)
+  const [editingVenue, setEditingVenue] = useState(null)
+  const [addingVenue, setAddingVenue] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function confirmCancel() {
@@ -292,19 +386,45 @@ function Venues({ tz, venues, bookings, notify, reload }) {
     setCancelling(null)
     reload()
   }
+
+  async function confirmRemoveVenue() {
+    setBusy(true)
+    try {
+      await campus.deleteVenue(removingVenue.id)
+      notify(`${removingVenue.name} was removed.`)
+      reloadVenues()
+    } catch (error) {
+      notify(describeError(error), 'error')
+    }
+    setBusy(false)
+    setRemovingVenue(null)
+  }
+
   const booked = venues.filter((venue) => bookings.some((booking) => booking.venue_id === venue.id))
   const free = venues.filter((venue) => !booked.includes(venue))
 
   return (
     <section className="view">
-      <ViewBar kicker="SPACE & TIME" text="See what’s booked across campus and spot room conflicts at a glance.">
-        <span className="count">{bookings.length} upcoming bookings</span>
+      <ViewBar kicker="SPACE & TIME" text="Manage campus venues, see what’s booked, and spot room conflicts.">
+        <span className="count">{venues.length} venues · {bookings.length} upcoming bookings</span>
+        <Btn variant="primary" onClick={() => setAddingVenue(true)}><Icon name="plus" size={15} /> Add venue</Btn>
       </ViewBar>
 
       {booked.map((venue) => {
         const list = bookings.filter((booking) => booking.venue_id === venue.id)
         return (
-          <Card key={venue.id} icon="pin" title={venue.name} subtitle="Upcoming bookings" actions={<Badge tone="ok">{list.length} bookings</Badge>}>
+          <Card
+            key={venue.id}
+            icon="pin"
+            title={venue.name}
+            subtitle="Upcoming bookings"
+            actions={
+              <div className="row-actions">
+                <Btn small variant="text" onClick={() => setEditingVenue(venue)}>Rename</Btn>
+                <Badge tone="ok">{list.length} bookings</Badge>
+              </div>
+            }
+          >
             {list.map((booking) => {
               const clash = booking.status === 'pending' && list.some((other) => other.status === 'approved' && overlaps(booking, other))
               return (
@@ -334,10 +454,45 @@ function Venues({ tz, venues, bookings, notify, reload }) {
           <div className="list-row" key={venue.id}>
             <span className="venue-icon"><Icon name="pin" /></span>
             <strong>{venue.name}</strong>
-            <span className="venue-state push-right">Available</span>
+            <div className="row-actions push-right">
+              <span className="venue-state">Available</span>
+              <Btn small variant="text" onClick={() => setEditingVenue(venue)}>Rename</Btn>
+              <Btn small variant="danger" onClick={() => setRemovingVenue(venue)}>Remove</Btn>
+            </div>
           </div>
         ))}
       </Card>
+
+      {(addingVenue || editingVenue) && (
+        <VenueForm
+          venue={editingVenue}
+          onClose={() => {
+            setAddingVenue(false)
+            setEditingVenue(null)
+          }}
+          onSaved={() => {
+            notify(editingVenue ? 'Venue renamed across campus.' : 'Venue added and ready for events.')
+            setAddingVenue(false)
+            setEditingVenue(null)
+            reloadVenues()
+            reload()
+          }}
+        />
+      )}
+
+      {removingVenue && (
+        <ConfirmDialog
+          kicker="CAMPUS SPACES"
+          title={`Remove ${removingVenue.name}?`}
+          message="This removes the venue from the campus list. Venues with existing events cannot be removed."
+          confirmLabel="Remove venue"
+          cancelLabel="Keep venue"
+          danger
+          busy={busy}
+          onConfirm={confirmRemoveVenue}
+          onCancel={() => setRemovingVenue(null)}
+        />
+      )}
 
       {cancelling && (
         <ConfirmDialog
@@ -410,12 +565,274 @@ function Clubs({ clubs, reload, notify }) {
   )
 }
 
+// Edit a coordinator's name and email.
+const editValidators = { name: validateName, email: validateEmail }
+
+function CoordinatorEdit({ person, onClose, onSaved }) {
+  const [values, setValues] = useState({ name: person.name, email: person.email })
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function check(field, next = values) {
+    setErrors((current) => ({ ...current, [field]: editValidators[field](next[field]) }))
+  }
+
+  function change(field) {
+    return (event) => {
+      const next = { ...values, [field]: event.target.value }
+      setValues(next)
+      if (errors[field]) check(field, next)
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const found = Object.fromEntries(Object.keys(editValidators).map((field) => [field, editValidators[field](values[field])]))
+    setErrors(found)
+    if (Object.values(found).some(Boolean)) return
+
+    setSaving(true)
+    setError('')
+    try {
+      await campus.updateCoordinator(person.id, { name: values.name.trim(), email: values.email.trim() })
+      onSaved()
+    } catch (err) {
+      setError(describeError(err))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal kicker="CLUB LEADERSHIP" title="Edit coordinator" onClose={onClose}>
+      <form className="form" onSubmit={handleSubmit} noValidate>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <label>
+          Full name
+          <input
+            value={values.name}
+            onChange={change('name')}
+            onBlur={() => check('name')}
+            className={errors.name ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(errors.name)}
+            maxLength={160}
+          />
+          {errors.name && <span className="field-error" role="alert">{errors.name}</span>}
+        </label>
+        <label>
+          Email
+          <input
+            type="email"
+            value={values.email}
+            onChange={change('email')}
+            onBlur={() => check('email')}
+            className={errors.email ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(errors.email)}
+          />
+          {errors.email && <span className="field-error" role="alert">{errors.email}</span>}
+        </label>
+        <div className="modal-actions">
+          <Btn variant="text" onClick={onClose}>Cancel</Btn>
+          <Btn variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Btn>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// Set a new password for a coordinator (same rules as sign-up, plus a confirm field).
+const passwordValidators = {
+  password: (value) => validatePassword(value),
+  confirm: (value, all) => validateConfirm(all.password, value),
+}
+
+function CoordinatorPassword({ person, onClose, onSaved }) {
+  const [values, setValues] = useState({ password: '', confirm: '' })
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function check(field, next = values) {
+    setErrors((current) => ({ ...current, [field]: passwordValidators[field](next[field], next) }))
+  }
+
+  function change(field) {
+    return (event) => {
+      const next = { ...values, [field]: event.target.value }
+      setValues(next)
+      if (errors[field]) check(field, next)
+      if (field === 'password' && next.confirm) check('confirm', next)
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const found = Object.fromEntries(
+      Object.keys(passwordValidators).map((field) => [field, passwordValidators[field](values[field], values)]),
+    )
+    setErrors(found)
+    if (Object.values(found).some(Boolean)) return
+
+    setSaving(true)
+    setError('')
+    try {
+      await campus.updateCoordinator(person.id, { password: values.password })
+      onSaved()
+    } catch (err) {
+      setError(describeError(err))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal kicker={person.name.toUpperCase()} title="Set a new password" onClose={onClose}>
+      <form className="form" onSubmit={handleSubmit} noValidate>
+        <p className="modal-text">
+          Choose a new password for {person.name}. They will be signed out on every device and need to use this one next time, so share it with them.
+        </p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          placeholder="Create a strong password"
+          value={values.password}
+          onChange={change('password')}
+          onBlur={() => check('password')}
+          error={errors.password}
+          showRules
+        />
+        <PasswordField
+          label="Confirm new password"
+          autoComplete="new-password"
+          placeholder="Re-enter the password"
+          value={values.confirm}
+          onChange={change('confirm')}
+          onBlur={() => check('confirm')}
+          error={errors.confirm}
+        />
+        <div className="modal-actions">
+          <Btn variant="text" onClick={onClose}>Cancel</Btn>
+          <Btn variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Set password'}</Btn>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Coordinators({ notify }) {
+  const coordinators = useApi(() => campus.listCoordinators(), [])
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [resetting, setResetting] = useState(null)
+
+  const wait = gate(coordinators)
+  const rows = coordinators.data ?? []
+
+  return (
+    <section className="view">
+      <ViewBar kicker="CLUB LEADERSHIP" text="Update a coordinator’s details, or set a new password if they’re locked out.">
+        <span className="count">{rows.length} {rows.length === 1 ? 'coordinator' : 'coordinators'}</span>
+        <Btn variant="primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add a coordinator</Btn>
+      </ViewBar>
+
+      {wait ?? (
+        <Card flush icon="users" title="Coordinators" subtitle="Everyone who can run a club on ClubHive.">
+          <DataTable
+            rows={rows}
+            columns={[
+              { key: 'who', label: 'Coordinator', render: (person) => <UserCell name={person.name} sub={person.email} /> },
+              {
+                key: 'clubs',
+                label: 'Clubs',
+                className: 'hide-sm',
+                render: (person) =>
+                  person.clubs?.length ? (
+                    <div className="row-actions">
+                      {person.clubs.map((club) => <Badge key={club.id} tone="ok">{club.name}</Badge>)}
+                    </div>
+                  ) : (
+                    <span className="muted-text">Not assigned yet</span>
+                  ),
+              },
+              {
+                key: 'actions',
+                label: '',
+                className: 'cell-right',
+                render: (person) => (
+                  <div className="row-actions">
+                    <Btn small variant="text" onClick={() => setResetting(person)}>Set new password</Btn>
+                    <Btn small onClick={() => setEditing(person)}>Edit details</Btn>
+                  </div>
+                ),
+              },
+            ]}
+            empty={<EmptyState icon="users" title="No coordinators yet" text="Add a coordinator, then assign them to a club in the Club directory." />}
+          />
+        </Card>
+      )}
+
+      {adding && (
+        <CoordinatorForm
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false)
+            notify('Coordinator account created. Assign them to a club in the Club directory.')
+            coordinators.reload()
+          }}
+        />
+      )}
+
+      {editing && (
+        <CoordinatorEdit
+          person={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            notify('Coordinator details updated.')
+            coordinators.reload()
+          }}
+        />
+      )}
+
+      {resetting && (
+        <CoordinatorPassword
+          person={resetting}
+          onClose={() => setResetting(null)}
+          onSaved={() => {
+            notify(`New password set for ${resetting.name}. They have been signed out everywhere.`)
+            setResetting(null)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+const STATUS_CHIP = {
+  approved: { tone: 'green', label: 'Approved' },
+  pending: { tone: 'warn', label: 'Pending review' },
+  returned: { tone: 'bad', label: 'Returned' },
+  draft: { tone: 'muted', label: 'Draft' },
+}
+
 function Overview({ tz, clubs, events, pending, bookings, venues, navigateTo }) {
+  const [calMonth, setCalMonth] = useState(() => currentMonth(tz))
   const thisMonth = monthKey(new Date(), tz)
   const monthEvents = events.filter(
     (event) => ['approved', 'pending'].includes(event.status) && monthKey(event.starts_at, tz) === thisMonth,
   )
   const approvedThisMonth = monthEvents.filter((event) => event.status === 'approved').length
+
+  const calendarEvents = useMemo(
+    () =>
+      events
+        .filter((event) => event.status !== 'cancelled')
+        .map((event) => ({
+          ...event,
+          chip: STATUS_CHIP[event.status] ?? { tone: 'muted', label: EVENT_STATUS[event.status]?.label ?? event.status },
+        })),
+    [events],
+  )
 
   const columns = [
     { key: 'event', label: 'Event', render: (event) => <EventCell event={event} tz={tz} /> },
@@ -479,6 +896,79 @@ function Overview({ tz, clubs, events, pending, bookings, venues, navigateTo }) 
         </div>
         <ProgressBar value={approvedThisMonth} max={monthEvents.length} />
       </div>
+
+      <MonthCalendar
+        title="Campus event calendar"
+        subtitle="Month-by-month heatmap of all active and pending events."
+        year={calMonth.year}
+        month={calMonth.month}
+        onChange={(year, month) => setCalMonth({ year, month })}
+        events={calendarEvents}
+        tz={tz}
+        legend={[
+          { tone: 'green', label: 'Approved' },
+          { tone: 'warn', label: 'Pending review' },
+          { tone: 'bad', label: 'Returned' },
+          { tone: 'muted', label: 'Draft' },
+        ]}
+      />
+    </section>
+  )
+}
+
+const DEMAND_STATUS = {
+  open: { label: 'Open', tone: 'muted' },
+  claimed: { label: 'Claimed', tone: 'warn' },
+  in_review: { label: 'In review', tone: 'warn' },
+  scheduled: { label: 'Scheduled', tone: 'ok' },
+  cancelled: { label: 'Cancelled', tone: 'muted' },
+}
+
+function DemandBoard() {
+  const demands = useApi(() => campus.listDemands(), [])
+  const wait = gate(demands)
+  if (wait) return wait
+
+  return (
+    <section className="view">
+      <ViewBar kicker="STUDENT DEMANDS" text="See what students are requesting across campus and which clubs claimed them.">
+        <span className="count">{demands.data.length} requests</span>
+      </ViewBar>
+
+      <Card flush icon="plus" title="Campus demand board" subtitle="Sorted by student votes.">
+        <DataTable
+          rows={demands.data}
+          columns={[
+            {
+              key: 'idea',
+              label: 'Idea',
+              render: (d) => (
+                <div className="cell-stack">
+                  <strong>{d.title}</strong>
+                  <span>{d.description || 'No extra details'}</span>
+                </div>
+              ),
+            },
+            { key: 'votes', label: 'Votes', render: (d) => <Badge tone="ok">{d.votes} votes</Badge> },
+            {
+              key: 'claimed',
+              label: 'Claimed by',
+              className: 'hide-sm',
+              render: (d) => d.claimed_by || <span className="muted-text">Unclaimed</span>,
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              className: 'cell-right',
+              render: (d) => {
+                const info = DEMAND_STATUS[d.status] ?? { label: d.status, tone: 'muted' }
+                return <Badge tone={info.tone}>{info.label}</Badge>
+              },
+            },
+          ]}
+          empty={<EmptyState icon="plus" title="No student demands yet" text="Student event requests will appear here once posted." />}
+        />
+      </Card>
     </section>
   )
 }
@@ -510,8 +1000,10 @@ export default function FacultyView({ active, ctx }) {
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))
 
   if (active === 'approvals') return <Approvals pending={pending} tz={tz} notify={notify} reloadEvents={events.reload} />
-  if (active === 'venues') return <Venues tz={tz} venues={venues.data} bookings={bookings} notify={notify} reload={events.reload} />
+  if (active === 'venues') return <Venues tz={tz} venues={venues.data} bookings={bookings} notify={notify} reload={events.reload} reloadVenues={venues.reload} />
   if (active === 'clubs') return <Clubs clubs={clubs.data} reload={clubs.reload} notify={notify} />
+  if (active === 'coordinators') return <Coordinators notify={notify} />
+  if (active === 'demands') return <DemandBoard />
 
   return (
     <Overview

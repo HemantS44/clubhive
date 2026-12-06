@@ -1,7 +1,3 @@
-import { mockApi } from './mock'
-
-const MOCK = import.meta.env.VITE_MOCK === 'true'
-
 export class ApiError extends Error {
   constructor(message, status, details) {
     super(message)
@@ -12,7 +8,6 @@ export class ApiError extends Error {
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
-  if (MOCK) return mockApi(path, { method, body })
   let response
   try {
     response = await fetch(`/api${path}`, {

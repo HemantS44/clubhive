@@ -114,12 +114,6 @@ function Login() {
             )}
           </button>
 
-          <div className="login-demo">
-            <strong>Demo accounts</strong>
-            student@clubhive.test · coding@clubhive.test · faculty@clubhive.test
-            <br />
-            Password: student123
-          </div>
           <p style={{ textAlign: 'center', marginTop: 16 }}>
             New student? <Link to="/signup">Create an account</Link>
           </p>

@@ -2443,3 +2443,21 @@
   margin: 0 0 6px;
   padding: 0 0 12px;
 }
+
+/* Page header actions (Refresh + page-specific button) */
+.app .pagehead-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Password field and validation messages inside dashboard forms and modals */
+.app .form .pw-wrap input {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 46px;
+}
+.app .form input.input-invalid {
+  border-color: #c0392b;
+}

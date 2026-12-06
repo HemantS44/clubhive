@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import * as campus from '../../api/campus'
 import { describeError } from '../../api/client'
+import MonthCalendar, { currentMonth } from '../../components/MonthCalendar'
 import { Badge, Btn, Card, DataTable, EmptyState, EventCell, Icon, Modal, StatTile, ViewBar, gate } from '../../components/ui'
 import { initials, monthLabel, shortDate, timeRange, toneFor } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
@@ -86,6 +87,7 @@ function EventsTable({ events, regByEvent, tz, onToggle }) {
 }
 
 function Overview({ tz, clubs, memberships, events, membershipByClub, regByEvent, requestJoin, toggleRegistration, navigateTo }) {
+  const [calMonth, setCalMonth] = useState(() => currentMonth(tz))
   const now = Date.now()
   const inAWeek = now + 7 * 24 * 60 * 60 * 1000
   const thisWeek = events.filter((event) => {
@@ -94,6 +96,21 @@ function Overview({ tz, clubs, memberships, events, membershipByClub, regByEvent
   }).length
   const showingUp = events.reduce((sum, event) => sum + (event.confirmed ?? 0), 0)
   const myClubs = memberships.filter((membership) => membership.status === 'approved').length
+
+  const calendarEvents = useMemo(
+    () =>
+      events.map((event) => {
+        const reg = regByEvent[event.id]
+        const chip =
+          reg?.status === 'confirmed'
+            ? { tone: 'green', label: 'Registered' }
+            : reg?.status === 'waitlisted'
+              ? { tone: 'warn', label: 'Waitlisted' }
+              : { tone: 'blue', label: 'Campus event' }
+        return { ...event, chip }
+      }),
+    [events, regByEvent],
+  )
 
   return (
     <section className="view">
@@ -142,6 +159,21 @@ function Overview({ tz, clubs, memberships, events, membershipByClub, regByEvent
           </button>
         </Card>
       </div>
+
+      <MonthCalendar
+        title="Event calendar"
+        subtitle="See what’s happening this month — your registered events are highlighted."
+        year={calMonth.year}
+        month={calMonth.month}
+        onChange={(year, month) => setCalMonth({ year, month })}
+        events={calendarEvents}
+        tz={tz}
+        legend={[
+          { tone: 'green', label: 'Registered' },
+          { tone: 'warn', label: 'Waitlisted' },
+          { tone: 'blue', label: 'Campus event' },
+        ]}
+      />
 
       <div className="tip">
         <span className="tip-spark">✳</span>
@@ -430,6 +462,139 @@ function ClashModal({ clash, tz, onCancel, onConfirm }) {
   )
 }
 
+function VolunteerShifts({ tz, notify }) {
+  const shifts = useApi(() => campus.listShifts(), [])
+  const mine = useApi(() => campus.getMyShifts(), [])
+  const [applyingId, setApplyingId] = useState(null)
+
+  const wait = gate(shifts, mine)
+  if (wait) return wait
+
+  const myByShift = Object.fromEntries(mine.data.map((item) => [item.id, item]))
+  const appTone = { pending: ['Pending', 'warn'], accepted: ['Accepted', 'ok'], rejected: ['Declined', 'bad'] }
+
+  async function apply(shift) {
+    setApplyingId(shift.id)
+    try {
+      await campus.applyForShift(shift.id)
+      notify(`Applied for ${shift.title}.`)
+      mine.reload()
+      shifts.reload()
+    } catch (error) {
+      notify(describeError(error), 'error')
+    } finally {
+      setApplyingId(null)
+    }
+  }
+
+  return (
+    <section className="view">
+      <ViewBar kicker="VOLUNTEER SHIFTS" text="Help run upcoming campus events and build your experience.">
+        <span className="count">{shifts.data.length} open</span>
+      </ViewBar>
+
+      <Card flush icon="clock" title="Open volunteer shifts" subtitle="Pick a shift that fits your schedule.">
+        <DataTable
+          rows={shifts.data}
+          columns={[
+            {
+              key: 'shift',
+              label: 'Shift',
+              render: (shift) => (
+                <div className="cell-stack">
+                  <strong>{shift.title}</strong>
+                  <span>{shift.event_title}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'when',
+              label: 'Date & time',
+              className: 'hide-sm',
+              render: (shift) => (
+                <div className="cell-stack">
+                  <strong>{shortDate(shift.starts_at, tz)}</strong>
+                  <span>{timeRange(shift.starts_at, shift.ends_at, tz)}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'location',
+              label: 'Location',
+              className: 'hide-sm',
+              render: (shift) => <span className="cell-icon"><Icon name="pin" size={14} /> {shift.location}</span>,
+            },
+            {
+              key: 'spots',
+              label: 'Spots',
+              render: (shift) => (shift.slots_left > 0 ? `${shift.slots_left} of ${shift.slots} left` : <Badge tone="warn">Full</Badge>),
+            },
+            {
+              key: 'action',
+              label: '',
+              className: 'cell-right',
+              render: (shift) => {
+                const existing = myByShift[shift.id]
+                if (existing) {
+                  const [label, tone] = appTone[existing.application_status] ?? ['Applied', 'warn']
+                  return <Badge tone={tone}>{label}</Badge>
+                }
+                if (shift.slots_left <= 0) return <Badge tone="muted">Full</Badge>
+                return (
+                  <Btn small variant="primary" disabled={applyingId === shift.id} onClick={() => apply(shift)}>
+                    {applyingId === shift.id ? 'Applying…' : 'Apply'}
+                  </Btn>
+                )
+              },
+            },
+          ]}
+          empty={<EmptyState icon="clock" title="No open volunteer shifts" text="Shifts posted by club coordinators for approved events will appear here." />}
+        />
+      </Card>
+
+      <Card flush icon="check" title="My shift applications" subtitle="Track your volunteer shift approvals.">
+        <DataTable
+          rows={mine.data}
+          columns={[
+            {
+              key: 'shift',
+              label: 'Shift',
+              render: (item) => (
+                <div className="cell-stack">
+                  <strong>{item.title}</strong>
+                  <span>{item.event_title}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'when',
+              label: 'Date & time',
+              className: 'hide-sm',
+              render: (item) => (
+                <div className="cell-stack">
+                  <strong>{shortDate(item.starts_at, tz)}</strong>
+                  <span>{timeRange(item.starts_at, item.ends_at, tz)}</span>
+                </div>
+              ),
+            },
+            { key: 'location', label: 'Location', className: 'hide-sm', render: (item) => item.location },
+            {
+              key: 'status',
+              label: 'Status',
+              className: 'cell-right',
+              render: (item) => {
+                const [label, tone] = appTone[item.application_status] ?? ['Pending', 'warn']
+                return <Badge tone={tone}>{label}</Badge>
+              },
+            },
+          ]}
+          empty={<EmptyState icon="clock" title="No applications yet" text="Apply to any open shift above to get started." />}
+        />
+      </Card>
+    </section>
+  )
+}
+
 export default function StudentView({ active, ctx }) {
   const { tz, notify, navigateTo } = ctx
   const clubs = useApi(() => campus.listClubs(), [])
@@ -503,6 +668,7 @@ export default function StudentView({ active, ctx }) {
   else if (active === 'memberships') view = <MyMemberships {...shared} />
   else if (active === 'activity') view = <Activity tz={tz} membershipCount={memberships.data.length} />
   else if (active === 'demands') view = <DemandBoard tz={tz} notify={notify} />
+  else if (active === 'shifts') view = <VolunteerShifts tz={tz} notify={notify} />
   else view = <Overview {...shared} />
 
   return (
