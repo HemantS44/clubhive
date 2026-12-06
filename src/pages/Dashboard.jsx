@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import AppShell from '../components/AppShell'
 import { Btn, EmptyState, ErrorNote, Icon, Loading } from '../components/ui'
 import { todayLine } from '../lib/format'
+import { RefreshContext } from '../lib/refresh'
 import { useApi } from '../lib/useApi'
 import { roleContent } from './roleConfig'
 import CoordinatorView from './views/CoordinatorView'
@@ -21,6 +22,7 @@ function Dashboard({ role }) {
   const [toast, setToast] = useState(null)
   const [badges, setBadges] = useState({})
   const [clubId, setClubId] = useState(null)
+  const [refreshTick, setRefreshTick] = useState(0)
 
   // Coordinators can manage more than one club (GET /api/me/clubs).
   const myClubs = useApi(() => (role === 'coordinator' ? campus.getMyClubs() : Promise.resolve([])), [role])
@@ -64,7 +66,7 @@ function Dashboard({ role }) {
         <Icon name="chevron" size={15} />
       </label>
     ) : (
-      <span className="pill">{config.name}<Icon name="chevron" size={15} /></span>
+      <span className="pill">{config.name}</span>
     )
 
   let body
@@ -88,7 +90,11 @@ function Dashboard({ role }) {
 
   const overview = active === 'overview'
 
+  // Every page loads fresh data once when you open it, and again whenever Refresh is pressed.
+  const refreshVersion = `${active}:${refreshTick}`
+
   return (
+    <RefreshContext.Provider value={refreshVersion}>
     <AppShell
       config={config}
       role={role}
@@ -117,15 +123,18 @@ function Dashboard({ role }) {
             </p>
           </div>
         </div>
-        {overview && role === 'student' && (
-          <Btn onClick={() => navigateTo('calendar')}><Icon name="calendar" size={15} /> Browse events</Btn>
-        )}
-        {overview && role === 'coordinator' && (
-          <Btn variant="primary" onClick={() => navigateTo('events')}><Icon name="plus" size={16} /> Plan an event</Btn>
-        )}
-        {overview && role === 'faculty' && (
-          <Btn onClick={() => navigateTo('approvals')}><Icon name="check" size={15} /> Review events</Btn>
-        )}
+        <div className="pagehead-actions">
+          <Btn onClick={() => setRefreshTick((n) => n + 1)} title="Reload the latest data">↻ Refresh</Btn>
+          {overview && role === 'student' && (
+            <Btn onClick={() => navigateTo('calendar')}><Icon name="calendar" size={15} /> Browse events</Btn>
+          )}
+          {overview && role === 'coordinator' && (
+            <Btn variant="primary" onClick={() => navigateTo('events')}><Icon name="plus" size={16} /> Plan an event</Btn>
+          )}
+          {overview && role === 'faculty' && (
+            <Btn onClick={() => navigateTo('approvals')}><Icon name="check" size={15} /> Review events</Btn>
+          )}
+        </div>
       </div>
 
       {body}
@@ -136,6 +145,7 @@ function Dashboard({ role }) {
         </div>
       )}
     </AppShell>
+    </RefreshContext.Provider>
   )
 }
 

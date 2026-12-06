@@ -15,6 +15,9 @@ function query(params) {
 export const listClubs = (category) => api(`/clubs${query({ category })}`)
 export const createClub = (body) => api('/clubs', { method: 'POST', body })
 export const listVenues = () => api('/venues')
+export const createVenue = (body) => api('/venues', { method: 'POST', body })
+export const updateVenue = (venueId, body) => api(`/venues/${venueId}`, { method: 'PATCH', body })
+export const deleteVenue = (venueId) => api(`/venues/${venueId}`, { method: 'DELETE' })
 export const getMyClubs = () => api('/me/clubs')
 export const requestMembership = (clubId) => api(`/clubs/${clubId}/memberships`, { method: 'POST' })
 export const getMyMemberships = () => api('/me/memberships')
@@ -62,3 +65,30 @@ export const listDemands = () => api('/demands')
 export const createDemand = (body) => api('/demands', { method: 'POST', body })
 export const voteDemand = (demandId) => api(`/demands/${demandId}/votes`, { method: 'POST' })
 export const unvoteDemand = (demandId) => api(`/demands/${demandId}/votes`, { method: 'DELETE' })
+export const claimDemand = (demandId, clubId) =>
+  api(`/demands/${demandId}/claim`, { method: 'POST', body: { club_id: clubId } })
+export const createEventFromDemand = (demandId, body) =>
+  api(`/demands/${demandId}/event`, { method: 'POST', body })
+
+// ---- Volunteer shifts & applications ----
+export const listShifts = (eventId) => api(`/shifts${query({ event_id: eventId })}`)
+export const getEventShifts = (eventId) => api(`/events/${eventId}/shifts`)
+export const createShift = (eventId, body) => api(`/events/${eventId}/shifts`, { method: 'POST', body })
+export const cancelShift = (shiftId) => api(`/shifts/${shiftId}`, { method: 'DELETE' })
+export const applyForShift = (shiftId) => api(`/shifts/${shiftId}/applications`, { method: 'POST' })
+export const getShiftApplications = (shiftId) => api(`/shifts/${shiftId}/applications`)
+export const decideApplication = (applicationId, status) =>
+  api(`/applications/${applicationId}`, { method: 'PATCH', body: { status } })
+export const getMyShifts = () => api('/me/shifts')
+
+// ---- Resources & equipment loans ----
+export const listResources = () => api('/resources')
+export const createResource = (body) => api('/resources', { method: 'POST', body })
+export const listLoans = () => api('/loans')
+export const requestLoan = (eventId, resourceId) =>
+  api(`/events/${eventId}/loans`, { method: 'POST', body: { resource_id: resourceId } })
+export const updateLoan = (loanId, status) =>
+  api(`/loans/${loanId}`, { method: 'PATCH', body: { status } })
+
+// ---- Faculty: manage a coordinator's details and password ----
+export const updateCoordinator = (userId, body) => api(`/coordinators/${userId}`, { method: 'PATCH', body })

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRefreshTick } from './refresh'
 
 // Loads data when the component mounts (or when deps change).
 // Returns { data, loading, error, reload }.
@@ -7,6 +8,7 @@ export function useApi(loader, deps = []) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
+  const refreshTick = useRefreshTick()
 
   useEffect(() => {
     let cancelled = false
@@ -27,7 +29,7 @@ export function useApi(loader, deps = []) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick])
+  }, [...deps, tick, refreshTick])
 
   const reload = useCallback(() => setTick((value) => value + 1), [])
 
